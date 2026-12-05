@@ -9,7 +9,7 @@ import { authClient } from "@/lib/auth-client";
 
 const emailSchema = z.email("Enter a valid email address.");
 
-export function SignInForm() {
+export function SignInForm({ returnTo = "/" }: { returnTo?: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
@@ -45,7 +45,7 @@ export function SignInForm() {
       const result = await authClient.signIn.email({
         email,
         password,
-        callbackURL: "/",
+        callbackURL: returnTo,
       });
 
       if (result.error) {
@@ -53,7 +53,7 @@ export function SignInForm() {
         return;
       }
 
-      router.replace("/");
+      router.replace(returnTo);
       router.refresh();
     } catch (error) {
       console.error("Sign in request failed.", error);

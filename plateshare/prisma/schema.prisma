@@ -28,18 +28,41 @@ enum ClaimStatus {
   COMPLETED
 }
 
+enum MealSlot {
+  BREAKFAST
+  LUNCH
+  DINNER
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
+  ACTIONED
+}
+
+enum ReportTarget {
+  LISTING
+  RECIPE
+}
+
 model Member {
-  id            String    @id
+  id            String           @id
   name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
+  email         String           @unique
+  emailVerified Boolean          @default(false)
   image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
   sessions      Session[]
   accounts      Account[]
   listings      Listing[]
   claims        Claim[]
+  recipes       Recipe[]
+  favorites     RecipeFavorite[]
+  mealPlan      MealPlanEntry[]
+  reports       Report[]
+  resolvedReports Report[] @relation("ResolvedReports")
 }
 
 model Session {
@@ -87,7 +110,8 @@ model Verification {
 }
 
 model RateLimit {
-  key         String @id
+  id          String @id @default(cuid())
+  key         String @unique
   count       Int
   lastRequest BigInt
 }
@@ -111,6 +135,7 @@ model Listing {
   updatedAt          DateTime        @updatedAt
   owner              Member          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   claims             Claim[]
+  reports            Report[]
 
   @@index([status, pickupEndsAt, category])
   @@index([pickupStartsAt])
@@ -128,4 +153,75 @@ model Claim {
 
   @@index([claimantId, status])
   @@index([listingId, status])
+}
+
+model Recipe {
+  id           String           @id @default(cuid())
+  ownerId      String
+  title        String
+  description  String
+  ingredients  String           @db.Text
+  instructions String           @db.Text
+  prepMinutes  Int
+  servings     Int
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  owner        Member           @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  favorites    RecipeFavorite[]
+  mealPlan     MealPlanEntry[]
+  reports          Report[]
+
+  @@index([title])
+  @@index([ownerId, createdAt])
+}
+
+model RecipeFavorite {
+  memberId  String
+  recipeId  String
+  createdAt DateTime @default(now())
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  recipe    Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@id([memberId, recipeId])
+  @@index([recipeId])
+}
+
+model Report {
+  id           String       @id @default(cuid())
+  reporterId   String
+  target       ReportTarget
+  listingId    String?
+  recipeId     String?
+  reason       String
+  details      String?
+  status       ReportStatus @default(OPEN)
+  resolvedById String?
+  resolution   String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  reporter     Member       @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedBy   Member?      @relation("ResolvedReports", fields: [resolvedById], references: [id], onDelete: SetNull)
+  listing      Listing?     @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  recipe       Recipe?      @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([listingId, status])
+  @@index([recipeId, status])
+  @@index([reporterId])
+}
+
+model MealPlanEntry {
+  id        String   @id @default(cuid())
+  memberId  String
+  recipeId  String
+  date      DateTime @db.Date
+  slot      MealSlot
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  recipe    Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, date, slot])
+  @@index([memberId, date])
+  @@index([recipeId])
 }

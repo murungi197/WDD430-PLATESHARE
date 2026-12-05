@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { authClient } from "@/lib/auth-client";
@@ -18,7 +19,7 @@ export function AuthMenu() {
 
   if (error) {
     return (
-      <nav aria-label="Account" className="flex items-center gap-3">
+      <nav aria-label="Account" className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
         <span
           className="sr-only text-sm text-rose-700 sm:not-sr-only"
           role="status"
@@ -37,7 +38,7 @@ export function AuthMenu() {
 
   if (!session) {
     return (
-      <nav aria-label="Account" className="flex items-center gap-3">
+      <nav aria-label="Account" className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
         <Link
           className="text-sm font-semibold text-slate-700 hover:text-emerald-800"
           href="/sign-in"
@@ -55,10 +56,28 @@ export function AuthMenu() {
   }
 
   return (
-    <nav aria-label="Account" className="flex items-center gap-3">
+    <nav aria-label="Account" className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
       <span className="hidden text-sm font-medium text-slate-600 sm:inline">
         Hi, {session.user.name}
       </span>
+      <Link
+        className="hidden text-sm font-semibold text-emerald-800 hover:text-emerald-950 sm:inline"
+        href="/listings/new"
+      >
+        Share food
+      </Link>
+      <Link
+        className="hidden text-sm font-semibold text-emerald-800 hover:text-emerald-950 md:inline"
+        href="/planner"
+      >
+        Meal plan
+      </Link>
+      <Link
+        className="hidden text-sm font-semibold text-emerald-800 hover:text-emerald-950 lg:inline"
+        href="/recipes/favorites"
+      >
+        Saved
+      </Link>
       <Link
         className="text-sm font-semibold text-emerald-800 hover:text-emerald-950"
         href="/account"
@@ -71,6 +90,7 @@ export function AuthMenu() {
 }
 
 function SignOutButton() {
+  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -82,6 +102,8 @@ function SignOutButton() {
       const result = await authClient.signOut();
       if (result.error) {
         setError("Sign out failed. Please try again.");
+      } else {
+        router.refresh();
       }
     } catch (reason) {
       console.error("Sign out request failed.", reason);
