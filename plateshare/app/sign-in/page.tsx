@@ -1,8 +1,22 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SignInForm } from "@/components/sign-in-form";
 
-export default function SignInPage() {
+export const metadata: Metadata = {
+  title: "Sign in",
+  description:
+    "Sign in to your PlateShare member account to share food and manage your community listings.",
+};
+
+type SignInPageProps = {
+  searchParams: Promise<{ next?: string | string[] }>;
+};
+
+export default async function SignInPage({ searchParams }: SignInPageProps) {
+  const { next } = await searchParams;
+  const returnTo = safeReturnTo(Array.isArray(next) ? next[0] : next);
+
   return (
     <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-5 py-12 md:grid-cols-[1fr_0.85fr] md:px-8">
       <section>
@@ -31,8 +45,24 @@ export default function SignInPage() {
         <p className="mb-7 mt-2 text-sm leading-6 text-slate-600">
           Use the email and password for your member account.
         </p>
-        <SignInForm />
+        <SignInForm returnTo={returnTo} />
       </section>
     </main>
   );
+}
+
+function safeReturnTo(value?: string) {
+  if (!value) {
+    return "/";
+  }
+
+  try {
+    const url = new URL(value, "http://localhost");
+    if (url.origin !== "http://localhost") {
+      return "/";
+    }
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return "/";
+  }
 }

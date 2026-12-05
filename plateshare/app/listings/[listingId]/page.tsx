@@ -4,9 +4,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import {
-  getAvailableListing,
+  getListingForPage,
   getCategoryLabel,
 } from "@/lib/listings";
+import { getCurrentMember } from "@/lib/authz";
+import { ClaimListingButton } from "@/components/claim-listing-button";
+import { ClaimActions } from "@/components/claim-actions";
+import { ReportContentButton } from "@/components/report-content-button";
 
 type ListingPageProps = {
   params: Promise<{ listingId: string }>;
@@ -30,7 +34,8 @@ export default function ListingPage({ params }: ListingPageProps) {
 async function ListingDetails({ params }: ListingPageProps) {
   const { listingId } = await params;
   await connection();
-  const listing = await getAvailableListing(listingId);
+  const member = await getCurrentMember();
+  const listing = await getListingForPage(listingId, member?.id ?? null);
 
   if (!listing) {
     notFound();
@@ -50,7 +55,7 @@ async function ListingDetails({ params }: ListingPageProps) {
             {getCategoryLabel(listing.category)}
           </span>
           <span className="rounded-full bg-emerald-300/15 px-3 py-1 text-xs font-semibold text-emerald-100">
-            Available
+            {listing.status === "AVAILABLE" ? "Available" : "Claimed"}
           </span>
         </div>
         <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -89,7 +94,20 @@ async function ListingDetails({ params }: ListingPageProps) {
         </section>
 
         <aside className="h-fit rounded-2xl bg-[#f6f7f1] p-5 sm:p-6">
-          <h2 className="text-lg font-semibold text-slate-950">Pickup window</h2>
+          <h2 className="text-lg font-semibold text-slate-950">
+            {listing.status === "AVAILABLE" ? "Pickup window" : "Claim details"}
+          </h2>
+          {listing.status === "AVAILABLE" ? (
+            <p className="mt-3 text-sm leading-6 text-slate-700">
+              Shared by {listing.owner.name}
+            </p>
+          ) : (
+            <p className="mt-3 text-sm leading-6 text-slate-700">
+              {listing.isOwner
+                ? `Claimed by ${listing.claimantName ?? "a community member"}.`
+                : "Your claim is active. Coordinate with the listing owner for pickup."}
+            </p>
+          )}
           <p className="mt-3 text-sm leading-6 text-slate-700">
             Starts{" "}
             <span className="font-semibold">
@@ -102,7 +120,22 @@ async function ListingDetails({ params }: ListingPageProps) {
               {dateFormatter.format(listing.pickupEndsAt)}
             </span>
           </p>
-          <div className="mt-6 border-t border-slate-200 pt-5">
+          {listing.pickupDetails ? (
+            <div className="mt-6 border-t border-slate-200 pt-5">
+              <h3 className="text-sm font-semibold text-slate-950">
+                Private pickup details
+              </h3>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                {listing.pickupDetails.pickupAddress}
+              </p>
+              {listing.pickupDetails.pickupInstructions ? (
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">
+                  {listing.pickupDetails.pickupInstructions}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="mt-6 border-t border-slate-200 pt-5">
             <h3 className="text-sm font-semibold text-slate-950">
               Pickup details are private
             </h3>
@@ -110,7 +143,29 @@ async function ListingDetails({ params }: ListingPageProps) {
               The pickup address and handoff instructions are shared only with
               the listing owner and the member whose claim succeeds.
             </p>
-          </div>
+            </div>
+          )}
+          {listing.isOwner ? (
+            <>
+              <Link
+                className="mt-6 inline-flex rounded-full border border-emerald-900/20 px-4 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
+                href={`/listings/${listing.id}/edit`}
+              >
+                Edit listing
+              </Link>
+              {listing.status === "CLAIMED" && listing.activeClaimId ? (
+                <ClaimActions
+                  allowComplete
+                  claimId={listing.activeClaimId}
+                />
+              ) : null}
+            </>
+          ) : listing.status === "AVAILABLE" ? (
+            <ClaimListingButton listingId={listing.id} />
+          ) : listing.isClaimant && listing.activeClaimId ? (
+            <ClaimActions claimId={listing.activeClaimId} />
+          ) : null}
+          <ReportContentButton target="LISTING" targetId={listing.id} />
         </aside>
       </div>
     </article>

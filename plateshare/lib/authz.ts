@@ -11,18 +11,18 @@ export async function getCurrentMember() {
   return session?.user ?? null;
 }
 
-export async function requireMember() {
+export async function requireMember(returnTo = "/") {
   const member = await getCurrentMember();
 
   if (!member) {
-    redirect("/sign-in");
+    redirect(`/sign-in?next=${encodeURIComponent(returnTo)}`);
   }
 
   return member;
 }
 
 export async function requireListingOwner(listingId: string) {
-  const member = await requireMember();
+  const member = await requireMember(`/listings/${listingId}/edit`);
   const listing = await prisma.listing.findUnique({
     where: { id: listingId },
     select: { id: true, ownerId: true },

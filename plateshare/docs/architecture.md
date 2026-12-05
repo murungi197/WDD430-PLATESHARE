@@ -49,8 +49,9 @@ before returning those fields.
 ## Initial entities and lifecycle
 
 - **Member:** Better Auth user identity (`id`, name, unique email, verification
-  state, timestamps), sessions, and credential account data. The ID is the
-  stable foreign key for listing ownership and claims.
+  state, timestamps), sessions, and credential account data. Members may
+  update their display name. The ID is the stable foreign key for listing,
+  claim, recipe, favorite, and meal-plan ownership.
 - **Listing:** owner, title, description, category, quantity label, food and
   allergen details, optional future image reference, pickup start/end, private
   pickup address/instructions, and lifecycle status
@@ -59,6 +60,17 @@ before returning those fields.
 - **Claim:** listing, claimant, creation/update timestamps, and state
   (`ACTIVE`, `CANCELLED`, `COMPLETED`). A listing is browsable only when its
   state is `AVAILABLE` and its pickup cutoff is in the future.
+- **Recipe:** author, title, description, newline-separated ingredient and
+  instruction text, preparation time, servings, and timestamps. Public recipe
+  search covers the title, description, and ingredients. Only the author may
+  edit or delete a recipe; deleting it also removes its favorites and meal-plan
+  slots.
+- **RecipeFavorite:** a member/recipe pair with a composite primary key, so a
+  member can save a community recipe only once.
+- **MealPlanEntry:** member, recipe, calendar date, and meal slot
+  (`BREAKFAST`, `LUNCH`, or `DINNER`). A unique member/date/slot constraint
+  ensures a slot contains at most one recipe. Saving to an occupied slot
+  replaces its recipe; removing a slot never changes the recipe itself.
 
 The exact category catalog, quantity units, verification requirements, and
 claim cancellation policy remain product decisions. This implementation uses
@@ -68,19 +80,22 @@ assume one unit system.
 ## Concurrent-claim invariant
 
 The database has a unique partial index on `Claim(listingId)` where
-`status = 'ACTIVE'`. Claim creation must run in a database transaction:
+`status = 'ACTIVE'`. Claim creation runs in a database transaction:
 
 1. Conditionally change the listing from `AVAILABLE` to `CLAIMED` only when
    `pickupEndsAt > now`.
 2. Insert its `ACTIVE` claim in that same transaction.
-3. If the conditional update affects no row, or the unique index rejects the
-   insert, roll back and return an unavailable/conflict result.
+3. If the conditional update affects no row, return an unavailable/conflict
+   result; if the unique index rejects an insert, the transaction rolls back.
+   A retry by the same claimant returns their existing active claim.
 
 The transaction prevents partially applied claim state; the partial unique
 index is the persistence-boundary backstop for racing requests, including
 requests reaching different app instances. Expired, claimed, and removed
-listings are excluded by the public query and checked again by any future
-claim mutation.
+listings are excluded by the public query and checked again by each claim
+mutation. Removing a listing with an active claim requires explicit
+confirmation and cancels that claim in the same transaction. Private pickup
+details are only returned to the owner or active claimant.
 
 ## UX and operations assumptions
 
@@ -90,5 +105,8 @@ claim mutation.
   using its password hashing implementation.
 - No email delivery provider is configured, so email verification and
   password recovery need a production decision before launch.
+- Reporting, moderation workflows, and claim-status notifications remain
+  deferred (issue #7) until the reporting audience, moderation owner,
+  notification triggers/channels, and privacy rules are decided.
 - Authentication secrets and the PostgreSQL connection string are deployment
   secrets and must not be committed.
